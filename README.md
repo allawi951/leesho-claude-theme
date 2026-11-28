@@ -4,7 +4,7 @@
 
 ثيم بكسل لـ Claude Code: ليشو يتفاعل مع شغل Claude قدّام سبورة، وجنبه لوحة مواقيت الصلاة بالتاريخ الهجري والميلادي. [اقرأ بالعربي ↓](#بالعربي)
 
-![Leesho at the chalkboard beside the prayer-times board, with the plan-limits band above the message box](assets/hero.png)
+![Leesho at the chalkboard beside the prayer-times board, with the plan-limits band above the message box](assets/hero-v2.png)
 
 ![Leesho writing on the board, then pacing while Claude works](assets/leesho.gif)
 
