@@ -20,6 +20,8 @@ const settings = atom({ plugin: 'leesho-theme', key: 'settings' } as const, DEFA
 const nowMin = atom({ plugin: 'leesho-theme', key: 'nowMin' } as const, 0)
 // True for a minute after /leesho test: the prayer call shows as if it were time.
 const testCall = atom({ plugin: 'leesho-theme', key: 'testCall' } as const, false)
+// When the plan-limits band was last refreshed: a write redraws the band.
+const limitsAt = atom({ plugin: 'leesho-theme', key: 'limitsAt' } as const, 0)
 
 const SETTINGS_KEY = 'prayer-settings'
 const CALLED_KEY = 'prayer-called'
@@ -307,6 +309,124 @@ async function sharedLimits($: EngineInterface): Promise<Partial<Record<Window, 
 
   return out
 }
+
+// The plan limits as a band right above the message box: for each window, the
+// share used, a marker where time alone would have it (the pace), and when it
+// resets. `/leesho limits off` hides it.
+const LINE_KEY = 'limits-line'
+// Set when the theme can't draw here: that reason keeps the status line.
+let lineReason: string | undefined
+const WINDOW_MS: Record<Window, number> = { five_hour: 5 * 3600000, seven_day: 7 * 24 * 3600000 }
+
+function untilText(ms: number): string {
+  const m = Math.max(1, Math.ceil(ms / 60000))
+  const d = Math.floor(m / 1440)
+  const h = Math.floor((m % 1440) / 60)
+
+  if (d > 0) return `${d}ي ${h}س`
+  if (h > 0) return m % 60 === 0 ? `${h}س` : `${h}س ${m % 60}د`
+
+  return `${m % 60}د`
+}
+
+export type LimitView = {
+  window: Window
+  percent: number
+  /** How far through the window time is, 0-100: the share "on pace" would have used. */
+  pace?: number
+  resetsIn?: number
+  /** At this window's rate so far, when it fills; only while ahead of pace. */
+  fullIn?: number
+  isStale: boolean
+}
+
+/** What the band shows for each window still running. */
+export function limitViews(kept: Limits, now: number): LimitView[] {
+  const out: LimitView[] = []
+
+  for (const w of ['five_hour', 'seven_day'] as const) {
+    const r = kept[w]
+    if (r === undefined) continue
+    const ends = Date.parse(r.resetsAt ?? '')
+    if (Number.isFinite(ends) && ends <= now) continue
+    const left = Number.isFinite(ends) ? ends - now : undefined
+    const pace = left === undefined ? undefined : Math.min(100, Math.max(0, 100 - (left / WINDOW_MS[w]) * 100))
+    const isAhead = pace !== undefined && r.percent > pace + 1
+    // A straight line from the window's average rate so far.
+    const fullIn =
+      isAhead && pace! > 0 && r.percent > 0 && r.percent < 100
+        ? (((100 - r.percent) * pace!) / r.percent / 100) * WINDOW_MS[w]
+        : undefined
+    out.push({ window: w, percent: r.percent, pace, resetsIn: left, fullIn, isStale: now - r.at > 15 * 60000 })
+  }
+
+  return out
+}
+
+const BAND_W = 640
+const BAND_H = 54
+
+/** The band's drawing: the windows side by side, right to left as Arabic reads. */
+export function limitsBand(views: LimitView[]): { source: string; alt: string } | undefined {
+  if (views.length === 0) return undefined
+  const gap = 28
+  const colW = (BAND_W - gap * (views.length - 1)) / views.length
+  const font = `font-family="Segoe UI, Tahoma, sans-serif"`
+  let body = ''
+  const alt: string[] = []
+
+  views.forEach((v, i) => {
+    const right = BAND_W - i * (colW + gap)
+    const left = right - colW
+    const isAhead = v.pace !== undefined && v.percent > v.pace + 1
+    const tone = v.percent >= 85 ? 'hot' : isAhead ? 'warn' : 'ok'
+    const label = v.window === 'five_hour' ? 'حد الخمس ساعات' : 'الحد الأسبوعي'
+    const shown = `${v.isStale ? '~' : ''}${Math.round(v.percent)}%`
+    // In right-to-left text start is the right edge and end the left.
+    // Row 1: the window's name, and the share used in its color.
+    body += `<text x="${right}" y="14" ${font} font-size="12.5" font-weight="700" class="ink" text-anchor="start" direction="rtl">${label}</text>`
+    body += `<text x="${left}" y="15" ${font} font-size="15" font-weight="800" class="${tone}" text-anchor="start">${shown}</text>`
+    // Row 2: the bar, filling from the right, and the pace marker.
+    const fill = (colW * Math.min(100, Math.max(0, v.percent))) / 100
+    body += `<rect x="${left}" y="22" width="${colW}" height="8" rx="4" class="track"/>`
+    if (fill > 0) body += `<rect x="${(right - fill).toFixed(1)}" y="22" width="${Math.max(fill, 8).toFixed(1)}" height="8" rx="4" class="${tone}-bar"/>`
+    if (v.pace !== undefined) {
+      const px = right - (colW * v.pace) / 100
+      body += `<line x1="${px.toFixed(1)}" x2="${px.toFixed(1)}" y1="18" y2="34" class="mark" stroke-width="2.5" stroke-linecap="round"/>`
+    }
+    // Row 3: when it resets, and where it stands against the pace.
+    if (v.resetsIn !== undefined) {
+      body += `<text x="${right}" y="48" ${font} font-size="11" class="mute" text-anchor="start" direction="rtl">يتجدد بعد ${untilText(v.resetsIn)}</text>`
+    }
+    if (v.pace !== undefined) {
+      const state = isAhead
+        ? v.fullIn !== undefined && v.resetsIn !== undefined && v.fullIn < v.resetsIn
+          ? `يخلص بعد ~${untilText(v.fullIn)}`
+          : 'أسرع من المعدل'
+        : 'على المعدل'
+      body += `<text x="${left}" y="48" ${font} font-size="11" class="${isAhead ? 'warn' : 'mute'}" text-anchor="end" direction="rtl">المتوقع ${Math.round(v.pace)}% · ${state}</text>`
+      alt.push(`${label} ${shown}, المتوقع ${Math.round(v.pace)}%، ${state}`)
+    } else {
+      alt.push(`${label} ${shown}`)
+    }
+  })
+  const style =
+    '.ink{fill:#1e293b}.mute{fill:#64748b}.ok{fill:#0f8f6f}.warn{fill:#c2690a}.hot{fill:#d1344a}' +
+    '.track{fill:#e2e8f0}.ok-bar{fill:#14a37f}.warn-bar{fill:#f59e0b}.hot-bar{fill:#e5484d}.mark{stroke:#0f172a}'
+
+  return {
+    source: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${BAND_W} ${BAND_H}" width="${BAND_W}" height="${BAND_H}"><style>${style}</style>${body}</svg>`,
+    alt: alt.join(' | '),
+  }
+}
+
+async function showLimits($: EngineInterface): Promise<void> {
+  if (lineReason !== undefined) return
+  // The figures moved to the band; clear the text line an earlier version left.
+  $.ui.status(undefined)
+  const now = await $.clock.now()
+  await update($, limitsAt, () => now)
+}
 const VEIL_DEFAULT = 82
 const VARIANT_MS = 9000
 
@@ -350,7 +470,10 @@ export const register: Register = (on, options) => {
     const set = await $.theme.set(LOOK)
 
     if (!set.isDrawn) {
+      lineReason = set.reason
       $.ui.status(set.reason)
+    } else {
+      lineReason = undefined
     }
     const kept = await storedVeil($)
     await update($, veil, () => kept)
@@ -358,8 +481,11 @@ export const register: Register = (on, options) => {
     const set0 = await loadSettings($, options)
     await update($, settings, () => set0)
     await tick($)
+    await showLimits($)
     $.clock.every(20000, () => {
       void tick($)
+      // Other sessions' readings and the reset countdown move without this one.
+      void showLimits($)
     })
     if (e.surface !== 'terminal') {
       void bookAlerts($, set0).then(n => $.store.set('alerts-booked', n))
@@ -436,6 +562,13 @@ export const register: Register = (on, options) => {
       await update($, settings, () => next)
 
       return { text: `Dates shown: ${arg}.` }
+    }
+    if (sub0 === 'limits') {
+      if (arg !== 'on' && arg !== 'off') return { text: 'Use /leesho limits on or /leesho limits off.' }
+      await $.store.set(LINE_KEY, arg === 'on')
+      await showLimits($)
+
+      return { text: `Plan limits above the message box: ${arg}.` }
     }
     if (sub0 === 'board') {
       if (arg !== 'on' && arg !== 'off') return { text: 'Use /leesho board on or /leesho board off.' }
@@ -535,6 +668,7 @@ export const register: Register = (on, options) => {
     const five = e.rateLimits.find(r => r.kind === 'five_hour')
     const seven = e.rateLimits.find(r => r.kind === 'seven_day')
     await shareLimits($, { five_hour: five, seven_day: seven })
+    await showLimits($)
     const s: Stats = {
       context: e.context.percent,
       fiveHour: five?.percentUsed,
@@ -566,6 +700,20 @@ export const register: Register = (on, options) => {
     const drawn = scene(await read($, mood), shown, await read($, variant), day, set)
 
     return <Svg source={drawn.svg} alt={drawn.alt} isInteractive />
+  })
+
+  // The plan limits, right above the message box.
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    if (e.surface !== 'desktop' || e.props.hasSurvey || (await $.store.get(LINE_KEY)) === false) {
+      return next(e)
+    }
+    const at = await read($, limitsAt)
+    const kept = ((await $.store.get(LIMITS_KEY)) ?? {}) as Limits
+    const band = limitsBand(limitViews(kept, at || (await $.clock.now())))
+    if (band === undefined) return next(e)
+    const { Svg } = $.ui.resolve(e)
+
+    return <Svg source={band.source} alt={band.alt} />
   })
 
   // The glass box: each reply and each tool row sits on its own frosted card,

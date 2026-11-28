@@ -31,6 +31,7 @@ declare module 'claude-code' {
       settings: PrayerSettings
       nowMin: number
       testCall: boolean
+      limitsAt: number
     }
   }
 }

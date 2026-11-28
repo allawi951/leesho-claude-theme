@@ -1,6 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 import { DAMMAM, clock, prayerDay } from '../hooks/prayer'
 import type { On } from 'claude-code'
+import { limitViews, limitsBand } from '../hooks/register'
 
 // The engine's state, in memory: what the mod's atoms read and write.
 function memoryState(on: On) {
@@ -132,4 +133,28 @@ test('an install from before the options keeps its own Hadi settings in Dammam',
   })
   expect(text).toMatch(/تقويم الهادي — الدمام/)
   expect(text).toMatch(/Alerts: fajr, dhuhr, maghrib/)
+})
+
+test('the limits band shows each window against its pace, and when it resets', () => {
+  const now = Date.parse('2026-11-28T10:00:00Z')
+  const views = limitViews(
+    {
+      // 5-hour: 2h10m left of 5h, so 56.7% of the time gone; 6% used is on pace.
+      five_hour: { percent: 6, resetsAt: '2026-11-28T12:10:00Z', at: now },
+      // Weekly: 2d18h left of 7d, so 60.7% gone; 46% used is on pace too.
+      seven_day: { percent: 46, resetsAt: '2026-12-01T04:00:00Z', at: now - 20 * 60000 },
+    },
+    now,
+  )
+  expect(views.map(v => Math.round(v.pace!))).toEqual([57, 61])
+  expect(views[1]!.isStale).toBe(true)
+  const band = limitsBand(views)!
+  expect(band.source).toContain('يتجدد بعد 2ي 18س')
+  expect(band.source).toContain('المتوقع 61% · على المعدل')
+  expect(band.alt).toContain('الحد الأسبوعي ~46%')
+
+  // Ahead of pace: 80% used a fifth of the way in fills before the reset.
+  const ahead = limitViews({ five_hour: { percent: 80, resetsAt: '2026-11-28T14:00:00Z', at: now } }, now)
+  expect(limitsBand(ahead)!.source).toContain('يخلص بعد ~15د')
+  expect(limitViews({ five_hour: { percent: 50, resetsAt: '2026-11-28T09:00:00Z', at: now } }, now)).toEqual([])
 })

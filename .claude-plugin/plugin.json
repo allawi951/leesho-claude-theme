@@ -1,6 +1,6 @@
 {
   "name": "leesho-theme",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Ali & Leesho pixel theme for Claude Code: Leesho reacts to what Claude is doing in front of a chalkboard with live usage, beside a prayer-times board with Hijri and Gregorian dates.",
   "types": "./types/index.d.ts",
   "userConfig": {

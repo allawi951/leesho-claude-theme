@@ -12,6 +12,7 @@
 
 - **A mascot that reacts to Claude.** Idle, thinking, writing while tools run, pacing on long turns, cheering when a turn ends, and a facepalm when a tool fails.
 - **Live usage on the chalkboard.** Context fill, the 5-hour and weekly plan limits, and the session cost. Limits are shared between your open sessions, so an idle session doesn't show an old figure.
+- **Plan limits right above the message box.** The 5-hour and weekly limits as two bars, each with a marker where you'd be if you spent evenly through the window, the time until it resets, and a warning with an estimate of when it runs out if you're ahead of pace. `/leesho limits off` hides it.
 - **Prayer times, worked out offline.** Umm al-Qura (default) or Al-Hadi calendar, for 35 cities in Saudi Arabia, the Gulf, Iraq, Jordan and Yemen, or any latitude and longitude you give. No network calls.
 - **Prayer alerts.** Every prayer, none, or the ones you choose. At prayer time Leesho sits on his prayer rug and knocks on the glass.
 - **Hijri and Gregorian dates** above the prayer board: both, only one, or the board hidden altogether.
@@ -68,6 +69,7 @@ Change them later from `/config`, or with the commands below.
 | `/leesho board on` or `off` | Show or hide the prayer board |
 | `/leesho alerts all`, `none` or `fajr,maghrib` | Which prayers alert you |
 | `/leesho hijri -1` | Shift the Hijri date by up to 3 days |
+| `/leesho limits on` or `off` | Show or hide the plan-limits band above the message box |
 | `/leesho glass 80` | Opacity of the glass box behind replies (0–100) |
 | `/leesho test` | Show the prayer call for one minute, with its sound |
 
@@ -95,6 +97,7 @@ The code is MIT-licensed. The Leesho character and the Ali & Leesho logo are not
 
 - **ليشو يتفاعل مع Claude:** ينتظر، يفكّر، يكتب وقت ما الأدوات تشتغل، يتمشّى في الأدوار الطويلة، ويفرح إذا خلص الرد.
 - **استهلاكك على السبورة:** السياق، وحد الخمس ساعات، والحد الأسبوعي، وتكلفة الجلسة. الأرقام مشتركة بين كل جلساتك المفتوحة.
+- **حدود الخطة فوق مربع الكتابة:** حد الخمس ساعات والحد الأسبوعي بشريطين، على كل واحد علامة للنسبة المتوقعة حسب الوقت اللي مضى، ومتى يتجدد، وإذا كنت أسرع من المعدل يقول لك متى تقريبًا يخلص. تخفيه بـ `/leesho limits off`.
 - **مواقيت الصلاة بدون إنترنت:** تقويم أم القرى (الافتراضي) أو تقويم الهادي، لـ 35 مدينة في السعودية والخليج والعراق والأردن واليمن، أو أي موقع تحدده بخط الطول والعرض.
 - **تنبيه الصلاة:** لكل الصلوات، أو بدون تنبيه، أو للصلوات اللي تختارها. وقت الصلاة يجلس ليشو على سجادته ويطق على الزجاج.
 - **التاريخ الهجري والميلادي** فوق لوحة المواقيت: الاثنين، أو واحد منهم، أو تخفي اللوحة كلها.
