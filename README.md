@@ -4,7 +4,7 @@
 
 ثيم بكسل لـ Claude Code: ليشو يتفاعل مع شغل Claude قدّام سبورة، وجنبه لوحة مواقيت الصلاة بالتاريخ الهجري والميلادي. [اقرأ بالعربي ↓](#بالعربي)
 
-![Leesho at the chalkboard beside the prayer-times board](assets/hero.png)
+![Leesho at the chalkboard beside the prayer-times board, with the plan-limits band above the message box](assets/hero.png)
 
 ![Leesho writing on the board, then pacing while Claude works](assets/leesho.gif)
 
@@ -22,6 +22,8 @@
 | Writing | Pacing | Prayer time |
 |---|---|---|
 | ![Writing](assets/working.png) | ![Pacing](assets/pacing.png) | ![Prayer time](assets/praying.png) |
+
+![The plan-limits band: on pace (top), and ahead of pace with a run-out estimate (bottom)](assets/limits.png)
 
 ## Install
 
@@ -101,6 +103,8 @@ The code is MIT-licensed. The Leesho character and the Ali & Leesho logo are not
 - **مواقيت الصلاة بدون إنترنت:** تقويم أم القرى (الافتراضي) أو تقويم الهادي، لـ 35 مدينة في السعودية والخليج والعراق والأردن واليمن، أو أي موقع تحدده بخط الطول والعرض.
 - **تنبيه الصلاة:** لكل الصلوات، أو بدون تنبيه، أو للصلوات اللي تختارها. وقت الصلاة يجلس ليشو على سجادته ويطق على الزجاج.
 - **التاريخ الهجري والميلادي** فوق لوحة المواقيت: الاثنين، أو واحد منهم، أو تخفي اللوحة كلها.
+
+![شريط حدود الخطة: على المعدل (فوق)، وأسرع من المعدل مع وقت الخلوص المتوقع (تحت)](assets/limits.png)
 
 ### التركيب
 
