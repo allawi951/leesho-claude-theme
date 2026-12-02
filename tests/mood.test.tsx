@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 import { DAMMAM, clock, prayerDay } from '../hooks/prayer'
 import type { On } from 'claude-code'
-import { limitViews, limitsBand } from '../hooks/register'
+import { isNewerReading, limitViews, limitsBand } from '../hooks/register'
 
 // The engine's state, in memory: what the mod's atoms read and write.
 function memoryState(on: On) {
@@ -157,4 +157,15 @@ test('the limits band shows each window against its pace, and when it resets', (
   const ahead = limitViews({ five_hour: { percent: 80, resetsAt: '2026-11-28T14:00:00Z', at: now } }, now)
   expect(limitsBand(ahead)!.source).toContain('يخلص بعد ~15د')
   expect(limitViews({ five_hour: { percent: 50, resetsAt: '2026-11-28T09:00:00Z', at: now } }, now)).toEqual([])
+})
+test('a fresh reading replaces a higher one in the same window, as after a plan upgrade', () => {
+  const at = Date.UTC(2026, 11, 2, 16)
+  const resetsAt = '2026-12-08T14:00:00.000Z'
+  const old = { percent: 65, resetsAt, at: at - 3600000 }
+  // A session's first figures may be an old reply's: they only raise.
+  expect(isNewerReading(old, { percentUsed: 3, resetsAt }, at, false)).toBe(false)
+  expect(isNewerReading(old, { percentUsed: 66, resetsAt }, at, false)).toBe(true)
+  // A reply just in that moved the figures: the account's share now.
+  expect(isNewerReading(old, { percentUsed: 3, resetsAt }, at, true)).toBe(true)
+  expect(isNewerReading(undefined, { percentUsed: 3, resetsAt }, at, false)).toBe(true)
 })

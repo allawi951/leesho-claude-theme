@@ -265,9 +265,36 @@ type Window = 'five_hour' | 'seven_day'
 type Reading = { percent: number; resetsAt?: string; at: number }
 type Limits = Partial<Record<Window, Reading>>
 
+// Readings kept before version 2 trusted only a rise inside one window, so a
+// plan upgrade (65% of Pro becomes 3% of Max) stayed stuck: those are dropped.
+const LIMITS_RULE_KEY = 'plan-limits-rule'
+const LIMITS_RULE = 2
+
+/**
+ * Whether reading `r` should replace the kept one. `isFresh`: it comes from a
+ * reply this session just got (its figures moved), so it is the account's
+ * figure now, even if lower: a plan change resets the share mid-window. Not
+ * fresh (a session's first figures, perhaps from a reply long gone): only a
+ * rise in the same window, or a later window, replaces what is kept.
+ */
+export function isNewerReading(
+  old: Reading | undefined,
+  r: { percentUsed: number; resetsAt?: string },
+  at: number,
+  isFresh: boolean,
+): boolean {
+  if (old === undefined || isFresh) return true
+  // Two readings of one window can name reset times a moment apart.
+  const gap = Date.parse(r.resetsAt ?? '') - Date.parse(old.resetsAt ?? '')
+  const isSameWindow = old.resetsAt === r.resetsAt || Math.abs(gap) <= 10 * 60000
+
+  return isSameWindow ? r.percentUsed >= old.percent : gap > 0 || Number.isNaN(gap) || old.at < at - 6 * 3600000
+}
+
 async function shareLimits(
   $: EngineInterface,
   seen: Record<Window, { percentUsed: number; resetsAt?: string } | undefined>,
+  isFresh: boolean,
 ): Promise<void> {
   const at = await $.clock.now()
   const kept = ((await $.store.get(LIMITS_KEY)) ?? {}) as Limits
@@ -276,22 +303,17 @@ async function shareLimits(
   for (const w of ['five_hour', 'seven_day'] as const) {
     const r = seen[w]
     if (r === undefined) continue
-    const old = kept[w]
-    // Same window: use only grows, so the larger figure is the newer one, from
-    // whichever session. A later reset time means a new window: take it.
-    // Two readings of one window can name reset times a moment apart.
-    const gap = old === undefined ? NaN : Date.parse(r.resetsAt ?? '') - Date.parse(old.resetsAt ?? '')
-    const isSameWindow = old !== undefined && (old.resetsAt === r.resetsAt || Math.abs(gap) <= 10 * 60000)
-    const isNewer =
-      old === undefined ||
-      (isSameWindow ? r.percentUsed >= old.percent : gap > 0 || Number.isNaN(gap) || old.at < at - 6 * 3600000)
-    if (isNewer) {
+    if (isNewerReading(kept[w], r, at, isFresh)) {
       kept[w] = { percent: r.percentUsed, resetsAt: r.resetsAt, at }
       changed = true
     }
   }
   if (changed) await $.store.set(LIMITS_KEY, kept)
 }
+
+// Whether this session has measured since the module loaded: its first figures
+// may be an old reply's, so only later ones count as fresh.
+let hasMeasured = false
 
 /** The freshest reading per window; none once that window has reset. */
 async function sharedLimits($: EngineInterface): Promise<Partial<Record<Window, number>>> {
@@ -467,6 +489,10 @@ export const register: Register = (on, options) => {
     }
     // Clear a status line an earlier version left behind.
     $.ui.status(undefined)
+    if ((await $.store.get(LIMITS_RULE_KEY)) !== LIMITS_RULE) {
+      await $.store.set(LIMITS_KEY, {})
+      await $.store.set(LIMITS_RULE_KEY, LIMITS_RULE)
+    }
     const set = await $.theme.set(LOOK)
 
     if (!set.isDrawn) {
@@ -667,7 +693,9 @@ export const register: Register = (on, options) => {
   on('session.measure', async ($, e, next) => {
     const five = e.rateLimits.find(r => r.kind === 'five_hour')
     const seven = e.rateLimits.find(r => r.kind === 'seven_day')
-    await shareLimits($, { five_hour: five, seven_day: seven })
+    const isFresh = hasMeasured && e.changed.includes('rateLimits')
+    hasMeasured = true
+    await shareLimits($, { five_hour: five, seven_day: seven }, isFresh)
     await showLimits($)
     const s: Stats = {
       context: e.context.percent,
